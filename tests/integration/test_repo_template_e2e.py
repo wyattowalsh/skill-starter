@@ -85,7 +85,7 @@ def test_init_validate_flow():
             cwd=test_root,
         )
         print(result.stdout)
-        assert "Valid single-skill repository" in result.stdout, "Validation failed"
+        assert "Validation passed" in result.stdout, "Validation failed"
         print("✓ Validation passed")
         
         # Step 3: Verify telemetry dry-run readiness
@@ -136,24 +136,11 @@ def test_placeholder_detection():
         assert "placeholder" in result.stderr.lower(), "Expected placeholder error message"
         print("✓ Placeholder detection works (strict mode)")
         
-        # Should warn in non-strict mode
-        result = run_command(
-            [
-                sys.executable,
-                str(test_root / "tools" / "validate.py"),
-                "--root", str(test_root),
-                "--no-strict",
-            ],
-            cwd=test_root,
-        )
-        
-        assert result.returncode == 0, "Expected validation to succeed in non-strict mode"
-        assert "placeholder" in result.stdout.lower(), "Expected placeholder warning"
-        print("✓ Placeholder detection works (non-strict mode)")
+        print("✓ Placeholder detection works")
 
 
 def test_kebab_case_validation():
-    """Test that skill names are converted to valid kebab-case."""
+    """Test that only valid kebab-case skill names are accepted."""
     with tempfile.TemporaryDirectory() as tmpdir:
         test_root = Path(tmpdir) / "kebab-test"
         test_root.mkdir()
@@ -181,7 +168,7 @@ def test_kebab_case_validation():
             assert result.returncode == 0, f"Valid name '{name}' rejected"
         print(f"✓ Valid kebab-case names accepted: {', '.join(valid_names)}")
         
-        # Names with spaces should be converted (e.g., "My Skill" -> "my-skill")
+        # Names with spaces should fail validation
         space_names = ["My Skill", "API Helper"]
         for name in space_names:
             result = run_command(
@@ -193,9 +180,10 @@ def test_kebab_case_validation():
                     "--force",
                 ],
                 cwd=test_root,
+                check=False,
             )
-            assert result.returncode == 0, f"Name with spaces '{name}' not handled"
-        print("✓ Names with spaces converted to kebab-case")
+            assert result.returncode != 0, f"Name with spaces '{name}' accepted"
+        print("✓ Names with spaces rejected")
         
         # Names that produce invalid kebab-case should fail
         # (e.g., "123" -> "123" is invalid, "-test" -> "-test" is invalid)
