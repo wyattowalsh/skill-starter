@@ -52,6 +52,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--output", type=Path, default=Path("SKILL.md"), help="Output file path.")
     parser.add_argument(
         "--repo-root",
+        "--root",
         type=Path,
         default=Path("."),
         help="Repository root used for path safety checks (default: current directory).",
