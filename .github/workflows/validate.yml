@@ -1,0 +1,92 @@
+name: Validate
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validation and lint (${{ matrix.os }}, py${{ matrix.python-version }}, node${{ matrix.node-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: true
+      matrix:
+        os:
+          - ubuntu-latest
+        python-version:
+          - "3.12"
+        node-version:
+          - "20"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Lint Markdown
+        uses: DavidAnson/markdownlint-cli2-action@v20
+        with:
+          globs: |
+            **/*.md
+            !**/node_modules/**
+
+      - name: Lint GitHub Actions workflows
+        uses: rhysd/actionlint@v1
+
+      - name: Python validation gate
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ -f pyproject.toml ]; then
+            echo "Detected pyproject.toml. Running Python checks."
+            uv run --with ruff ruff check .
+            if [ -d tests ] || ls ./test_*.py >/dev/null 2>&1 || ls ./*_test.py >/dev/null 2>&1; then
+              uv run --with pytest pytest -q
+            else
+              echo "No Python tests detected. Skipping pytest."
+            fi
+          else
+            echo "No pyproject.toml found. Skipping Python checks."
+          fi
+
+      - name: Node validation gate
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ -f package.json ]; then
+            echo "Detected package.json. Running Node checks."
+            if [ -f package-lock.json ] || [ -f npm-shrinkwrap.json ]; then
+              npm ci
+            else
+              npm install
+            fi
+
+            npm run lint --if-present
+            npm test --if-present
+          else
+            echo "No package.json found. Skipping Node checks."
+          fi
