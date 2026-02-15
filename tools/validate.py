@@ -50,6 +50,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=".",
         help="Repository root to validate (default: current directory).",
     )
+    parser.add_argument(
+        "--root",
+        dest="repo_root_override",
+        default=None,
+        help="Repository root to validate (alias for positional repo_root).",
+    )
     return parser.parse_args(argv)
 
 
@@ -136,7 +142,7 @@ def find_placeholder_hits(repo_root: Path, path: Path) -> list[PlaceholderHit]:
 
 def run(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
-    repo_root = resolve_repo_root(args.repo_root)
+    repo_root = resolve_repo_root(args.repo_root_override or args.repo_root)
 
     errors = validate_one_skill_invariant(repo_root)
 
