@@ -3,90 +3,81 @@ name: Validate
 on:
   pull_request:
   push:
-    branches:
-      - main
-      - master
+    branches: [main]
 
 permissions:
   contents: read
 
-concurrency:
-  group: validate-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   validate:
-    name: Validation and lint (${{ matrix.os }}, py${{ matrix.python-version }}, node${{ matrix.node-version }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: true
-      matrix:
-        os:
-          - ubuntu-latest
-        python-version:
-          - "3.12"
-        node-version:
-          - "20"
-
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
+      - name: Validate frontmatter
+        run: |
+          echo "Validating SKILL.md..."
 
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ matrix.node-version }}
+          # Frontmatter delimiters
+          head -1 SKILL.md | grep -q '^---$' || { echo "::error::Missing opening frontmatter delimiter"; exit 1; }
+          tail -n +2 SKILL.md | grep -q '^---$' || { echo "::error::Missing closing frontmatter delimiter"; exit 1; }
 
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v5
+          # Extract frontmatter (between first and second ---)
+          FM=$(sed -n '2,/^---$/p' SKILL.md | head -n -1)
 
-      - name: Lint Markdown
+          # Required fields present
+          echo "$FM" | grep -q '^name:' || { echo "::error::Missing 'name' field"; exit 1; }
+          echo "$FM" | grep -q '^description:' || { echo "::error::Missing 'description' field"; exit 1; }
+
+          # Name format: kebab-case, 1-64 chars, no leading/trailing/consecutive hyphens
+          NAME=$(echo "$FM" | grep '^name:' | sed 's/^name:[[:space:]]*//')
+          if ! echo "$NAME" | grep -qE '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'; then
+            echo "::error::name '$NAME' must be kebab-case (lowercase alphanumeric + hyphens, no leading/trailing hyphens)"
+            exit 1
+          fi
+          if echo "$NAME" | grep -q -- '--'; then
+            echo "::error::name '$NAME' must not contain consecutive hyphens"
+            exit 1
+          fi
+          if [ ${#NAME} -gt 64 ]; then
+            echo "::error::name '$NAME' exceeds 64 character limit"
+            exit 1
+          fi
+
+          # Detect unchanged placeholder description
+          if echo "$FM" | grep -qi 'Performs \[specific task\]'; then
+            echo "::warning::description still contains placeholder text — update it before publishing"
+          fi
+
+          # Body line count warning (spec recommends < 500)
+          BODY_START=$(grep -n '^---$' SKILL.md | sed -n '2p' | cut -d: -f1)
+          BODY_LINES=$(($(wc -l < SKILL.md) - BODY_START))
+          if [ "$BODY_LINES" -gt 500 ]; then
+            echo "::warning::SKILL.md body is $BODY_LINES lines (spec recommends < 500)"
+          fi
+
+          echo "Frontmatter valid"
+
+      - name: Check reference links
+        run: |
+          # Extract local file links from SKILL.md body (skip URLs and anchors)
+          BODY_START=$(grep -n '^---$' SKILL.md | sed -n '2p' | cut -d: -f1)
+          if [ -n "$BODY_START" ]; then
+            LINKS=$(tail -n +"$BODY_START" SKILL.md \
+              | sed -n 's/.*\](\([^)]*\)).*/\1/p' \
+              | grep -v '^http' \
+              | grep -v '^#')
+            for path in $LINKS; do
+              if [ ! -e "$path" ]; then
+                echo "::error::SKILL.md links to '$path' but file does not exist"
+                exit 1
+              fi
+            done
+          fi
+          echo "Reference links valid"
+
+      - name: Lint markdown
         uses: DavidAnson/markdownlint-cli2-action@v20
         with:
-          globs: |
-            **/*.md
-            !**/node_modules/**
-
-      - name: Lint GitHub Actions workflows
-        uses: rhysd/actionlint@v1
-
-      - name: Python validation gate
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if [ -f pyproject.toml ]; then
-            echo "Detected pyproject.toml. Running Python checks."
-            uv run --with ruff ruff check .
-            if [ -d tests ] || ls ./test_*.py >/dev/null 2>&1 || ls ./*_test.py >/dev/null 2>&1; then
-              uv run --with pytest pytest -q
-            else
-              echo "No Python tests detected. Skipping pytest."
-            fi
-          else
-            echo "No pyproject.toml found. Skipping Python checks."
-          fi
-
-      - name: Node validation gate
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if [ -f package.json ]; then
-            echo "Detected package.json. Running Node checks."
-            if [ -f package-lock.json ] || [ -f npm-shrinkwrap.json ]; then
-              npm ci
-            else
-              npm install
-            fi
-
-            npm run lint --if-present
-            npm test --if-present
-          else
-            echo "No package.json found. Skipping Node checks."
-          fi
+          config: _config/.markdownlint.yaml
+          globs: "**/*.md"

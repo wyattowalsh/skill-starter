@@ -1,7 +1,25 @@
-.env
+# OS
 .DS_Store
+Thumbs.db
 
+# Editors
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+
+# Environment
+.env
+.env.*
+
+# Claude
+.claude/settings.local.json
+
+# Dependencies
+node_modules/
+
+# Python (if using scripts/)
 __pycache__/
-.pytest_cache/
 *.pyc
 .venv/

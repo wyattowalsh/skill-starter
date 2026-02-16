@@ -1,0 +1,24 @@
+# markdownlint configuration for skill repos
+
+default: true
+
+# Allow long lines in markdown (skills often have detailed instructions)
+MD013: false
+
+# Allow duplicate headings (common across SKILL.md and README.md)
+MD024: false
+
+# Allow trailing punctuation in headings
+MD026: false
+
+# Allow inline HTML (used for comments and advanced formatting)
+MD033: false
+
+# Allow HTML at top of file (centered header block in README)
+MD041: false
+
+# Allow bare URLs where needed
+MD034: false
+
+# Allow flexible table column alignment
+MD060: false
